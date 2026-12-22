@@ -119,6 +119,8 @@ init_b2ee_dvars()
 {
     set_dvar_if_unset("EE_madeup", 1);
     set_dvar_if_unset("EE_anticheat", 1);
+    setdvar("g_fix_sound_notify_ref_leak", 1);
+    setdvar("g_zm_fix_damage_overflow", 1);
 }
 
 setup_start_data()
@@ -199,12 +201,12 @@ welcome_prints()
 {
     self endon("disconnect");
 
-    print_scheduler(str_format("B2^1EE^7 PATCH ^1V%s^7", B2EE_VER), self);
+    print_scheduler(str_format("B2" + COL_RED + "EE" + COL_WHITE + " PATCH " + COL_RED + "V%s" + COL_WHITE, B2EE_VER), self);
     wait 0.75;
     print_scheduler(compose_welcome_print(), self);
     wait 0.75;
-    print_scheduler(str_format("Source: ^1%s", GIT_LINK), self);
-    if(level.B2EE_SUPER_PAUSED) print_scheduler("^1Super mode active^7 - timer not started", self);
+    print_scheduler(str_format("Source: " + COL_RED + "%s", GIT_LINK), self);
+    if(level.B2EE_SUPER_PAUSED) print_scheduler(COL_RED + "Super mode active" + COL_WHITE + " - timer not started", self);
 }
 
 // Run setup at spawn, before the intro, as one line so the intro stays within the 4 lines the feed shows
@@ -226,17 +228,17 @@ setup_text(map, players, madeup, super_timing, two_emp_setting)
     {
         size = "Solo";
         if(players > 1) size = players + "p";
-        parts[parts.size] = str_format("^1%s^7 EE mod", size);
+        parts[parts.size] = str_format(COL_RED + "%s" + COL_WHITE + " EE mod", size);
     }
     if(super_timing)
     {
-        parts[parts.size] = "^1Super^7 EE timing";
-        if(map == "zm_transit" && players == 1 && madeup && two_emp_setting) parts[parts.size] = "^52 EMP"; //turquoise tail, always last
+        parts[parts.size] = COL_RED + "Super" + COL_WHITE + " EE timing";
+        if(map == "zm_transit" && players == 1 && madeup && two_emp_setting) parts[parts.size] = COL_LIGHT_BLUE + "2 EMP"; //turquoise tail, always last
     }
     text = "";
     for(i = 0; i < parts.size; i++)
     {
-        if(i > 0) text += "^7 | ";
+        if(i > 0) text += COL_WHITE + " | ";
         text += parts[i];
     }
     return text;
@@ -250,7 +252,7 @@ compose_welcome_print()
     if(IS_ONLINE_GAME) connection = S_ONLINE;
     gc = S_UNRESTRICTED_GC;
     if(!is_mature()) gc = S_RESTRICTED_GC;
-    return str_format("%s | %s^7 | %s^7 | %s^7", S_PLUTONIUM, session, connection, gc);
+    return str_format("%s | %s" + COL_WHITE + " | %s" + COL_WHITE + " | %s" + COL_WHITE, S_PLUTONIUM, session, connection, gc);
 }
 
 /*
@@ -338,7 +340,7 @@ chat_message(key, value, player)
     cmd = level.B2EE_CHAT[args[0]];
     if(cmd.host_only && !player ishost())
     {
-        print_scheduler("Host only command, type ^3help", player);
+        print_scheduler("Host only command, type " + COL_YELLOW + "help", player);
         return;
     }
     player [[cmd.callback]](args);
@@ -352,7 +354,7 @@ init_chat_commands()
     //                 NAME            CALLBACK          HOST ONLY  USAGE                                                                  ALIASES
     register_b2ee_chat("help",         ::chat_help,      false,     array("help [command]: list commands, or how to use one"),             array("commands"));
     register_b2ee_chat("speed",        ::chat_speed,     false,     array("speed [0|1]: your speedometer, toggle or set"));
-    register_b2ee_chat("fridge",       ::chat_fridge,    false,     array("fridge <weapon>: your fridge weapon, applies on restart"));
+    register_b2ee_chat("fridge",       ::chat_fridge,    false,     array("fridge <weapon>: your fridge weapon (mtar, +mtar, +mtar+mms), applies on restart"),   array("!fr"));
     register_b2ee_chat("color",        ::chat_color,     true,      array("color [slot] [r g b [a] | #rrggbb[aa] | reset] (0-255)", "color reset, color map. Slots: split splitdone time timedone speedlow speedmid speedhigh"));
     register_b2ee_chat("timer",        ::chat_timer,     true,      array("timer: split timer on/off, applies on restart"));
     register_b2ee_chat("stats",        ::chat_stats,     true,      array("stats: restart and completion counts on/off, applies on restart"));
@@ -382,7 +384,7 @@ register_b2ee_chat(name, callback, host_only, usage, aliases)
 print_usage(name)
 {
     foreach(line in level.B2EE_CHAT[name].usage)
-        print_scheduler(str_format("Usage: ^3%s", line), self);
+        print_scheduler(str_format("Usage: " + COL_YELLOW + "%s", line), self);
 }
 
 // help: the commands this player can use. help <command>: how to use it.
@@ -392,7 +394,7 @@ chat_help(args)
     {
         if(!isdefined(level.B2EE_CHAT[args[1]]))
         {
-            print_scheduler(str_format("Unknown command ^3%s^7, type ^3help", args[1]), self);
+            print_scheduler(str_format("Unknown command " + COL_YELLOW + "%s" + COL_WHITE + ", type " + COL_YELLOW + "help", args[1]), self);
             return;
         }
         cmd = level.B2EE_CHAT[args[1]];
@@ -408,14 +410,14 @@ chat_help(args)
         if(cmd.host_only) host += " " + cmd.name;
         else everyone += " " + cmd.name;
     }
-    print_scheduler(str_format("Commands:^3%s", everyone), self);
-    if(self ishost()) print_scheduler(str_format("Host:^3%s", host), self);
-    print_scheduler("^3help <command>^7 for how to use one", self);
+    print_scheduler(str_format("Commands:" + COL_YELLOW + "%s", everyone), self);
+    if(self ishost()) print_scheduler(str_format("Host:" + COL_YELLOW + "%s", host), self);
+    print_scheduler(COL_YELLOW + "help <command>" + COL_WHITE + " for how to use one", self);
 }
 
 status_txt(status)
 {
-    return status ? "^2enabled" : "^1disabled";
+    return status ? COL_GREEN + "enabled" : COL_RED + "disabled";
 }
 
 toggle_dvar(dvar)
@@ -445,7 +447,7 @@ chat_super(args)
 chat_2emp(args)
 {
     print_scheduler(str_format("Super TranZit 2 EMPs %s", status_txt(toggle_cfg_setting("super_2emp"))));
-    if(!level.B2EE_SUPER_TIMING || !is_tranzit() || !getdvarint("EE_madeup")) print_scheduler("Applies to solo TranZit loaded with ^3super^7 and ^3madeup^7 on");
+    if(!level.B2EE_SUPER_TIMING || !is_tranzit() || !getdvarint("EE_madeup")) print_scheduler("Applies to solo TranZit loaded with " + COL_YELLOW + "super" + COL_WHITE + " and " + COL_YELLOW + "madeup" + COL_WHITE + " on");
 }
 
 chat_stats(args)
@@ -455,7 +457,7 @@ chat_stats(args)
 
 chat_timer(args)
 {
-    print_scheduler(str_format("HUD Timer %s^7 - use ^3fast_restart", status_txt(toggle_cfg_setting("hud_timer"))));
+    print_scheduler(str_format("HUD Timer %s" + COL_WHITE + " - use " + COL_YELLOW + "fast_restart", status_txt(toggle_cfg_setting("hud_timer"))));
 }
 
 // speed toggles, speed 0 or speed 1 sets. Saved per player.
@@ -496,7 +498,7 @@ chat_restore(args)
     apply_colors();
 
     print_scheduler("Settings restored to default, speedometer, fridge, super and 2emp kept", self);
-    if(restart_needed) print_scheduler("Timer, stats, madeup and anticheat apply after ^3restart", self);
+    if(restart_needed) print_scheduler("Timer, stats, madeup and anticheat apply after " + COL_YELLOW + "restart", self);
 }
 
 restore_keeps(key)
@@ -547,7 +549,7 @@ chat_color(args)
     slot = args[1];
     if(!isdefined(level.B2EE_COLOR[slot]))
     {
-        print_scheduler(str_format("Color: unknown slot ^3%s^7, use split, splitdone, time, timedone, speedlow, speedmid, speedhigh", slot), self);
+        print_scheduler(str_format("Color: unknown slot " + COL_YELLOW + "%s" + COL_WHITE + ", use split, splitdone, time, timedone, speedlow, speedmid, speedhigh", slot), self);
         return;
     }
 
@@ -596,7 +598,7 @@ chat_fridge(args)
         return;
     }
 
-    gun = args[1];
+    gun = fridge_weapon_code(args[1]);
     result = fridge_validation_error(gun);
     if(result != "")
     {
@@ -612,7 +614,7 @@ chat_fridge(args)
         map_name = "Super";
     }
     write_cfg_setting(map + "_fridge_" + self.name, gun);
-    print_scheduler(str_format("Set [%s] fridge: ^3%s", map_name, gun), self);
+    print_scheduler(str_format("Set [%s] fridge: " + COL_YELLOW + "%s", map_name, gun), self);
 }
 
 chat_restart(args)
@@ -1469,7 +1471,9 @@ run_anticheat()
         //Range dvars
         add_restricted_dvar_range( "cg_fov", 65, 120, 90 );
         add_restricted_dvar_range( "cg_fov_default", 65, 120, 90 );
-        add_restricted_dvar_range( "sv_clientFpsLimit", 20, 250, 90 );
+        add_restricted_dvar_range( "sv_clientFpsLimit", 20, 250, 250 );
+        add_restricted_dvar_range( "con_gameMsgWindow0MsgTime", 5, 3600, 5 ); //shorter would hide prints, longer is fine
+        add_restricted_dvar_range( "con_gameMsgWindow0LineCount", 4, 100, 4 ); //fewer lines would push prints out, more is fine
 
         //Value dvars
         add_restricted_dvar_value( "bg_gravity", 800 );
@@ -1477,7 +1481,6 @@ run_anticheat()
         add_restricted_dvar_value( "cg_flashScriptHashes", 1 );
         add_restricted_dvar_value( "cg_fovmin", 10 );
         add_restricted_dvar_value( "cg_weaponCycleDelay", 0 );
-        add_restricted_dvar_value( "cl_fix_25day_blackscreen", 0 );
         add_restricted_dvar_value( "g_fix_entity_leaks", 0 );
         add_restricted_dvar_value( "g_speed", 190 );
         add_restricted_dvar_value( "player_backSpeedScale", 0.7 );
@@ -1485,9 +1488,11 @@ run_anticheat()
         add_restricted_dvar_value( "player_strafeSpeedScale", 0.8 );
         add_restricted_dvar_value( "snd_debug", 0 );
         add_restricted_dvar_value( "sv_cheats", 0 );
+        add_restricted_dvar_value( "sv_patch_zm_weapons", 1 );
 
         //String dvars
         add_restricted_dvar_string( "snd_debug_alias_filter", "" );
+        add_restricted_dvar_string( "con_gameMsgWindow0Filter", "gamenotify obituary" );
 
         level thread dvar_monitor();
 
@@ -1499,7 +1504,7 @@ run_anticheat()
         setdvar("cg_flashScriptHashes", 0);
         setdvar("cg_drawIdentifier", 0);
         flag_wait("initial_blackscreen_passed");
-        print_scheduler("Anticheat - ^1Disabled");
+        print_scheduler("Anticheat - " + COL_RED + "Disabled");
     }
 }
 
@@ -1781,6 +1786,87 @@ fridge_default()
         return "mp5k_zm";
     }
     return "none";
+}
+
+//B2OP's weapon naming. Returns the full weapon code, "none" for an unknown name
+fridge_weapon_code(input)
+{
+    upgraded = getsubstr(input, 0, 1) == "+";
+    parts = strtok(input, "+");
+    if(!parts.size) return "none";
+
+    weapon = fridge_weapon_key(parts[0]);
+    if(weapon == "none") return weapon;
+    if(upgraded)
+    {
+        weapon = fridge_upgrade_name(weapon);
+        if(parts.size == 1) return weapon + fridge_default_attachment(weapon);
+    }
+
+    for(i = 1; i < parts.size; i++)
+        weapon += "+" + parts[i];
+    return weapon;
+}
+
+//Same keys as B2OP's get_weapon_key, only the weapons the fridge accepts.
+fridge_weapon_key(key)
+{
+    switch(key)
+    {
+        case "an94":        return "an94_zm";
+        case "barret":      return "barretm82_zm";
+        case "b23r":        return "beretta93r_zm";
+        case "dsr":         return "dsr50_zm";
+        case "57":          return "fiveseven_zm";
+        case "257":         return "fivesevendw_zm";
+        case "fal":         return "fnfal_zm";
+        case "galil":       return "galil_zm";
+        case "mtar":        return "tar21_zm";
+        case "hamr":        return "hamr_zm";
+        case "exe":         return "judge_zm";
+        case "kap":         return "kard_zm";
+        case "wm":          return "m32_zm";
+        case "lsat":        return "lsat_zm";
+        case "pdw":         return "pdw57_zm";
+        case "pyt":         return "python_zm";
+        case "rnma":        return "rnma_zm";
+        case "type":        return "type95_zm";
+        case "rpd":         return "rpd_zm";
+        case "s12":         return "saiga12_zm";
+        case "m1216":       return "srm1216_zm";
+        case "chic":        return "qcw05_zm";
+        case "rpg":         return "usrpg_zm";
+        case "m8":          return "xm8_zm";
+        case "m16":         return "m16_zm";
+        case "remington":   return "870mcs_zm";
+        case "oly":
+        case "olympia":     return "rottweil72_zm";
+        case "mp5":         return "mp5k_zm";
+        case "ak74":        return "ak74u_zm";
+        case "m14":         return "m14_zm";
+        case "svu":         return "svu_zm";
+        case "smr":         return "saritch_zm";
+        default:            return "none";
+    }
+}
+
+//Built from the name: get_upgrade_weapon only knows weapons the map loads, Super sets others on TranZit
+fridge_upgrade_name(weapon)
+{
+    if(weapon == "m16_zm") return "m16_gl_upgraded_zm";
+    return getsubstr(weapon, 0, weapon.size - 3) + "_upgraded_zm";
+}
+
+//Like B2OP: mms where the weapon takes it, else the game's own default. Without a default, the first attachment the game lists
+fridge_default_attachment(weapon)
+{
+    if(fridge_validation_error(weapon + "+mms") == "") return "+mms";
+
+    attachment = tablelookup("zm/pap_attach.csv", 0, weapon, 1);
+    if(isdefined(attachment) && attachment == "none")
+        attachment = tablelookup("zm/pap_attach.csv", 0, weapon, 2);
+    if(!isdefined(attachment) || attachment == "") return "";
+    return "+" + attachment;
 }
 
 fridge_validation_error(weapon)
