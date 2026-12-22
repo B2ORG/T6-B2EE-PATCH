@@ -71,7 +71,6 @@ init()
     thread run_anticheat();
     thread setup_start_data();
     thread on_player_connect();
-    thread upgrade_dvars();
     thread setup_splits_and_labels();
     thread game_over_wait();
     thread fov_clamp();
@@ -118,7 +117,6 @@ init_b2ee_flags()
 init_b2ee_dvars()
 {
     set_dvar_if_unset("EE_madeup", 1);
-    set_dvar_if_unset("EE_anticheat", 1);
     setdvar("g_fix_sound_notify_ref_leak", 1);
     setdvar("g_zm_fix_damage_overflow", 1);
 }
@@ -319,6 +317,37 @@ write_cfg_setting(setting, key)
 }
 
 /*
+ A player's own speedometer and permaperks. The host's are saved in the config, a joined player's only last
+ until the game is closed: a dvar per player slot, with the name in front in case someone else takes the slot
+*/
+own_setting(key)
+{
+    if(self ishost()) return level.B2EE_CFG[key + self.name];
+
+    saved = getdvar(self own_setting_dvar(key));
+    owner = self.name + "|";
+    if(saved.size <= owner.size || getsubstr(saved, 0, owner.size) != owner) return undefined;
+    return getsubstr(saved, owner.size);
+}
+
+save_own_setting(key, value)
+{
+    if(self ishost())
+    {
+        level.B2EE_CFG[key + self.name] = value;
+        write_config();
+        return;
+    }
+    if(isdefined(value)) setdvar(self own_setting_dvar(key), self.name + "|" + value);
+    else setdvar(self own_setting_dvar(key), "");
+}
+
+own_setting_dvar(key)
+{
+    return "EE_" + key + self getentitynumber();
+}
+
+/*
  ************************************************************************************************************
  ********************************************** CHAT COMMANDS ***********************************************
  ************************************************************************************************************
@@ -355,14 +384,14 @@ init_chat_commands()
     register_b2ee_chat("help",         ::chat_help,      false,     array("help [command]: list commands, or how to use one"),             array("commands"));
     register_b2ee_chat("speed",        ::chat_speed,     false,     array("speed [0|1]: your speedometer, toggle or set"));
     register_b2ee_chat("fridge",       ::chat_fridge,    false,     array("fridge <weapon>: your fridge weapon (mtar, +mtar, +mtar+mms), applies on restart"),   array("!fr"));
+    register_b2ee_chat("perma",        ::chat_perma,     false,     array("perma <name> [0|1]: your permaperk on/off, applies on restart. perma: list them", "perma all 0|1, perma reset"),   array("pp"));
     register_b2ee_chat("color",        ::chat_color,     true,      array("color [slot] [r g b [a] | #rrggbb[aa] | reset] (0-255)", "color reset, color map. Slots: split splitdone time timedone speedlow speedmid speedhigh"));
     register_b2ee_chat("timer",        ::chat_timer,     true,      array("timer: split timer on/off, applies on restart"));
     register_b2ee_chat("stats",        ::chat_stats,     true,      array("stats: restart and completion counts on/off, applies on restart"));
     register_b2ee_chat("super",        ::chat_super,     true,      array("super: Super EE timing on/off, applies on restart"));
     register_b2ee_chat("2emp",         ::chat_2emp,      true,      array("2emp: Super TranZit needs 2 EMPs instead of 4"));
     register_b2ee_chat("madeup",       ::chat_madeup,    true,      array("madeup: madeup scripts on/off, applies on restart"));
-    register_b2ee_chat("anticheat",    ::chat_anticheat, true,      array("anticheat: dvar checks on/off, applies on restart"));
-    register_b2ee_chat("restore",      ::chat_restore,   true,      array("restore: settings back to default, keeps speedometer, fridge, super and 2emp"));
+    register_b2ee_chat("restore",      ::chat_restore,   true,      array("restore: settings back to default, keeps speedometer, fridge, permaperks, super and 2emp"));
     register_b2ee_chat("restart",      ::chat_restart,   true,      array("restart (r): restart the map"),                                 array("r", "fast_restart"));
 }
 
@@ -427,11 +456,6 @@ toggle_dvar(dvar)
     return status;
 }
 
-chat_anticheat(args)
-{
-    print_scheduler(str_format("Anticheat %s", status_txt(toggle_dvar("EE_anticheat"))));
-}
-
 chat_madeup(args)
 {
     print_scheduler(str_format("Madeup scripts %s", status_txt(toggle_dvar("EE_madeup"))));
@@ -465,7 +489,7 @@ chat_speed(args)
 {
     status = !self speedometer_enabled();
     if(isdefined(args[1])) status = args[1] != "0";
-    write_cfg_setting(SPEED_CFG_PREFIX + self.name, status);
+    self save_own_setting(SPEED_CFG_PREFIX, int(status));
 
     self notify("kill_speedometer");
     if(isdefined(self.speedometer)) self.speedometer destroy();
@@ -474,7 +498,7 @@ chat_speed(args)
     print_scheduler(str_format("Speedometer %s", status_txt(status)), self);
 }
 
-// Host settings back to default. Kept: every player's own speedometer and fridge keys (each has a command for them)
+// Host settings back to default. Kept: the speedometer, fridge and permaperk keys (each has a command for them)
 // and the Super settings, timing and 2 EMPs (changing them between maps would break a Super run in progress).
 // Stats and the saved Super time live in their own files and are never touched, only their display setting resets.
 chat_restore(args)
@@ -484,27 +508,26 @@ chat_restore(args)
     {
         if(restore_keeps(key)) kept[key] = level.B2EE_CFG[key];
     }
-    restart_needed = int(level.B2EE_CFG["hud_timer"]) != 1 || int(level.B2EE_CFG["show_stats"]) != 0 || !getdvarint("EE_madeup") || !getdvarint("EE_anticheat");
+    restart_needed = int(level.B2EE_CFG["hud_timer"]) != 1 || int(level.B2EE_CFG["show_stats"]) != 0 || !getdvarint("EE_madeup");
 
     init_default_config();
     foreach(key in getarraykeys(kept))
         level.B2EE_CFG[key] = kept[key];
     write_config();
     setdvar("EE_madeup", 1);
-    setdvar("EE_anticheat", 1);
 
     // Colors apply at once, the rest when the map restarts
     load_colors();
     apply_colors();
 
-    print_scheduler("Settings restored to default, speedometer, fridge, super and 2emp kept", self);
-    if(restart_needed) print_scheduler("Timer, stats, madeup and anticheat apply after " + COL_YELLOW + "restart", self);
+    print_scheduler("Settings restored to default, speedometer, fridge, permaperks, super and 2emp kept", self);
+    if(restart_needed) print_scheduler("Timer, stats and madeup apply after " + COL_YELLOW + "restart", self);
 }
 
 restore_keeps(key)
 {
     if(key == "super_timing" || key == "super_2emp") return true;
-    if(issubstr(key, "_fridge_")) return true;
+    if(issubstr(key, "_fridge_") || issubstr(key, "_perma_")) return true;
     prefix = SPEED_CFG_PREFIX;
     return key.size > prefix.size && getsubstr(key, 0, prefix.size) == prefix;
 }
@@ -615,6 +638,70 @@ chat_fridge(args)
     }
     write_cfg_setting(map + "_fridge_" + self.name, gun);
     print_scheduler(str_format("Set [%s] fridge: " + COL_YELLOW + "%s", map_name, gun), self);
+}
+
+// perma: this player's permaperks. perma <name>: toggle, with 0 or 1 set. perma all 0|1, perma reset.
+chat_perma(args)
+{
+    if(!is_victis_map())
+    {
+        print_scheduler("Permaperks are on TranZit, Die Rise and Buried", self);
+        return;
+    }
+
+    map_name = int(level.B2EE_CFG["super_timing"]) ? "Super" : get_map_name();
+    states = self permaperk_states();
+    if(!isdefined(args[1]))
+    {
+        self print_permaperks(map_name, states);
+        return;
+    }
+
+    if(args[1] == "reset")
+    {
+        self save_own_setting(permaperk_cfg_key(), undefined);
+        print_scheduler(str_format("Set [%s] permaperks: default", map_name), self);
+        return;
+    }
+
+    if(args[1] == "all")
+    {
+        if(!isdefined(args[2]) || (args[2] != "0" && args[2] != "1"))
+        {
+            self print_usage("perma");
+            return;
+        }
+        foreach(perk in permaperk_list())
+            states[perk] = int(args[2]);
+        self save_permaperks(states);
+        self print_permaperks(map_name, states);
+        return;
+    }
+
+    perk = permaperk_key(args[1]);
+    if(perk == "none")
+    {
+        print_scheduler(str_format("Unknown permaperk " + COL_YELLOW + "%s" + COL_WHITE + ", type " + COL_YELLOW + "perma", args[1]), self);
+        return;
+    }
+    status = !states[perk];
+    if(isdefined(args[2])) status = args[2] != "0";
+    states[perk] = status;
+    self save_permaperks(states);
+    print_scheduler(str_format("Set [%s] permaperk " + COL_YELLOW + "%s" + COL_WHITE + ": %s", map_name, permaperk_name(perk), status_txt(status)), self);
+}
+
+print_permaperks(map_name, states)
+{
+    on = "";
+    off = "";
+    foreach(perk in permaperk_list())
+    {
+        if(states[perk]) on += " " + permaperk_name(perk);
+        else off += " " + permaperk_name(perk);
+    }
+    if(on != "") print_scheduler(str_format("[%s] permaperks on:" + COL_GREEN + "%s", map_name, on), self);
+    if(off != "") print_scheduler(str_format("[%s] permaperks off:" + COL_RED + "%s", map_name, off), self);
 }
 
 chat_restart(args)
@@ -1100,8 +1187,8 @@ game_time_string(time)
 // Off only when this player's cfg key says so
 speedometer_enabled()
 {
-    key = SPEED_CFG_PREFIX + self.name;
-    return !isdefined(level.B2EE_CFG[key]) || int(level.B2EE_CFG[key]);
+    saved = self own_setting(SPEED_CFG_PREFIX);
+    return !isdefined(saved) || int(saved);
 }
 
 speedometer()
@@ -1463,49 +1550,39 @@ write_stats()
 run_anticheat()
 {
     wait 0.10;
-    if(getDvarInt("EE_anticheat"))
-    {
-        level.B2EE_RESTRICTED_DVARS = [];
-        flag_wait("initial_players_connected");
+    level.B2EE_RESTRICTED_DVARS = [];
+    flag_wait("initial_players_connected");
 
-        //Range dvars
-        add_restricted_dvar_range( "cg_fov", 65, 120, 90 );
-        add_restricted_dvar_range( "cg_fov_default", 65, 120, 90 );
-        add_restricted_dvar_range( "sv_clientFpsLimit", 20, 250, 250 );
-        add_restricted_dvar_range( "con_gameMsgWindow0MsgTime", 5, 3600, 5 ); //shorter would hide prints, longer is fine
-        add_restricted_dvar_range( "con_gameMsgWindow0LineCount", 4, 100, 4 ); //fewer lines would push prints out, more is fine
+    //Range dvars
+    add_restricted_dvar_range( "cg_fov", 65, 120, 90 );
+    add_restricted_dvar_range( "cg_fov_default", 65, 120, 90 );
+    add_restricted_dvar_range( "sv_clientFpsLimit", 20, 250, 250 );
+    add_restricted_dvar_range( "con_gameMsgWindow0MsgTime", 5, 3600, 5 ); //shorter would hide prints, longer is fine
+    add_restricted_dvar_range( "con_gameMsgWindow0LineCount", 4, 100, 4 ); //fewer lines would push prints out, more is fine
 
-        //Value dvars
-        add_restricted_dvar_value( "bg_gravity", 800 );
-        add_restricted_dvar_value( "cg_drawIdentifier", 1 );
-        add_restricted_dvar_value( "cg_flashScriptHashes", 1 );
-        add_restricted_dvar_value( "cg_fovmin", 10 );
-        add_restricted_dvar_value( "cg_weaponCycleDelay", 0 );
-        add_restricted_dvar_value( "g_fix_entity_leaks", 0 );
-        add_restricted_dvar_value( "g_speed", 190 );
-        add_restricted_dvar_value( "player_backSpeedScale", 0.7 );
-        add_restricted_dvar_value( "player_sprintunlimited", 0 );
-        add_restricted_dvar_value( "player_strafeSpeedScale", 0.8 );
-        add_restricted_dvar_value( "snd_debug", 0 );
-        add_restricted_dvar_value( "sv_cheats", 0 );
-        add_restricted_dvar_value( "sv_patch_zm_weapons", 1 );
+    //Value dvars
+    add_restricted_dvar_value( "bg_gravity", 800 );
+    add_restricted_dvar_value( "cg_drawIdentifier", 1 );
+    add_restricted_dvar_value( "cg_flashScriptHashes", 1 );
+    add_restricted_dvar_value( "cg_fovmin", 10 );
+    add_restricted_dvar_value( "cg_weaponCycleDelay", 0 );
+    add_restricted_dvar_value( "g_fix_entity_leaks", 0 );
+    add_restricted_dvar_value( "g_speed", 190 );
+    add_restricted_dvar_value( "player_backSpeedScale", 0.7 );
+    add_restricted_dvar_value( "player_sprintunlimited", 0 );
+    add_restricted_dvar_value( "player_strafeSpeedScale", 0.8 );
+    add_restricted_dvar_value( "snd_debug", 0 );
+    add_restricted_dvar_value( "sv_cheats", 0 );
+    add_restricted_dvar_value( "sv_patch_zm_weapons", 1 );
 
-        //String dvars
-        add_restricted_dvar_string( "snd_debug_alias_filter", "" );
-        add_restricted_dvar_string( "con_gameMsgWindow0Filter", "gamenotify obituary" );
+    //String dvars
+    add_restricted_dvar_string( "snd_debug_alias_filter", "" );
+    add_restricted_dvar_string( "con_gameMsgWindow0Filter", "gamenotify obituary" );
 
-        level thread dvar_monitor();
+    level thread dvar_monitor();
 
-        flag_wait("timer_end");
-        print_checksums();
-    }
-    else
-    {
-        setdvar("cg_flashScriptHashes", 0);
-        setdvar("cg_drawIdentifier", 0);
-        flag_wait("initial_blackscreen_passed");
-        print_scheduler("Anticheat - " + COL_RED + "Disabled");
-    }
+    flag_wait("timer_end");
+    print_checksums();
 }
 
 dvar_monitor()
@@ -1638,48 +1715,125 @@ add_restricted_dvar_string( dvar_in, string )
  Persistent upgrades and a full bank on TranZit, Die Rise and Buried
 */
 
-upgrade_dvars()
+//Every permaperk of the three maps, by the game's own key
+permaperk_list()
 {
-    if(!is_victis_map()) return;
-    upgrades = [];
-
-    foreach(upgrade in level.pers_upgrades)
-    {
-        foreach(stat_name in upgrade.stat_names)
-            upgrades[upgrades.size] = stat_name;
-    }
-
-    set_dvar_if_unset("pers_insta_kill", 0);
-
-    foreach(pers_perk in upgrades)
-        set_dvar_if_unset(pers_perk, 1);
-
-    //Core permaperks: an upgrade with every stat dvar on is given, any dvar at 0 takes it away
-    if(level.B2EE_SUPER_TIMING && !is_tranzit())
-    {
-        //Super runs keep the upgrades earned on earlier maps, Buried still sets Flopper
-        if(is_buried()) force_permaperk("flopper", !upgrade_dvars_on(level.pers_upgrades["flopper"]));
-        return;
-    }
-    keys = getarraykeys(level.pers_upgrades);
-    for(i = 0; i < keys.size; i++)
-        force_permaperk(keys[i], !upgrade_dvars_on(level.pers_upgrades[keys[i]]));
+    return strtok("jugg|board|revive|multikill_headshots|cash_back|insta_kill|carpenter|flopper|perk_lose|pistol_points|double_points|sniper|box_weapon|nube", "|");
 }
 
-upgrade_dvars_on(upgrade)
+//Chat name or shorthand to the game's key, "none" for an unknown name
+permaperk_key(input)
 {
-    foreach(stat_name in upgrade.stat_names)
+    switch(input)
     {
-        if(getdvarint(stat_name) <= 0) return false;
+        case "jug":
+        case "jugg":        return "jugg";
+        case "board":
+        case "boards":      return "board";
+        case "qr":
+        case "revive":      return "revive";
+        case "hs":
+        case "headshot":
+        case "headshots":   return "multikill_headshots";
+        case "cash":
+        case "cashback":    return "cash_back";
+        case "ik":
+        case "insta":       return "insta_kill";
+        case "carp":
+        case "carpenter":   return "carpenter";
+        case "phd":
+        case "flop":
+        case "flopper":     return "flopper";
+        case "lose":
+        case "perks":       return "perk_lose";
+        case "pistol":      return "pistol_points";
+        case "dp":
+        case "double":      return "double_points";
+        case "snipe":
+        case "sniper":      return "sniper";
+        case "box":         return "box_weapon";
+        case "noob":
+        case "nube":        return "nube";
+        default:            return "none";
     }
-    return true;
+}
+
+permaperk_name(perk)
+{
+    switch(perk)
+    {
+        case "multikill_headshots": return "headshot";
+        case "cash_back":           return "cashback";
+        case "insta_kill":          return "insta";
+        case "carpenter":           return "carp";
+        case "perk_lose":           return "perks";
+        case "pistol_points":       return "pistol";
+        case "double_points":       return "double";
+        case "box_weapon":          return "box";
+        default:                    return perk;
+    }
+}
+
+permaperk_cfg_key()
+{
+    map = int(level.B2EE_CFG["super_timing"]) ? "super" : level.script;
+    return map + "_perma_";
+}
+
+//Everything on except Insta Kill, then what this player saved for the map (perk:0 or perk:1, comma separated)
+permaperk_states()
+{
+    states = [];
+    foreach(perk in permaperk_list())
+        states[perk] = perk != "insta_kill";
+
+    saved = self own_setting(permaperk_cfg_key());
+    if(!isdefined(saved)) return states;
+    foreach(entry in strtok(saved, ","))
+    {
+        parts = strtok(entry, ":");
+        if(parts.size == 2 && isdefined(states[parts[0]])) states[parts[0]] = int(parts[1]);
+    }
+    return states;
+}
+
+//Only what differs from the default is kept
+save_permaperks(states)
+{
+    text = "";
+    foreach(perk in permaperk_list())
+    {
+        if(int(states[perk]) == (perk != "insta_kill")) continue;
+        if(text != "") text += ",";
+        text += perk + ":" + int(states[perk]);
+    }
+    if(text == "") text = undefined;
+    self save_own_setting(permaperk_cfg_key(), text);
+}
+
+//The core keeps one set of permaperks for everyone, so it gets this player's set right before it reads it
+fill_core_permaperks()
+{
+    b2_set(B2KEY_PERS_AWARD, []);
+    b2_set(B2KEY_PERS_TAKE, []);
+    states = self permaperk_states();
+    foreach(perk in permaperk_list())
+    {
+        if(!isdefined(level.pers_upgrades[perk])) continue;
+        //Super runs keep the upgrades earned on earlier maps, Buried still sets Flopper
+        if(level.B2EE_SUPER_TIMING && !is_tranzit() && !(is_buried() && perk == "flopper")) continue;
+        force_permaperk(perk, !states[perk]);
+    }
 }
 
 upgrades_bank()
 {
     self.b2_awaiting_permaperks = true;
     if(isdefined(level.pers_upgrades_keys) && level.pers_upgrades_keys.size)
+    {
+        self fill_core_permaperks();
         self b2_check_pers_upgrade(level.pers_upgrades[level.pers_upgrades_keys[0]]);
+    }
 
     //Fridge on Victis maps, only on TranZit during supers
     if(!level.B2EE_SUPER_TIMING || is_tranzit())
