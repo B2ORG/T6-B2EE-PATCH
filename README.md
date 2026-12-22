@@ -22,7 +22,14 @@ This patch is meant to be used during Easter Egg speedruns. Below you can see al
 | First Room | B2FR | Zi0 | [GitHub](https://github.com/B2ORG/T6-B2FR-PATCH) |
 | Song Speedruns | B2SONG | Zi0 | [GitHub](https://github.com/B2ORG/T6-B2SONG-PATCH) |
 
-# Installation
+# Installation Competitive launcher (recommended)
+
+1. Download the [competitive launcher](https://b2.wtf/tools/competitive-launcher) and use it to run the game.
+2. Open Black Ops II in the launcher and press `INSTALL` next to B2EE.
+
+<img width="1248" height="702" alt="image" src="https://github.com/user-attachments/assets/e610b3df-a408-412d-906b-2f14889d7820" />
+
+# Manual installation
 
 Download `B2EE.gsc` [from the most recent release](https://github.com/B2ORG/T6-B2EE-PATCH/releases/latest). Downloading raw code from the code section will not work!
 
@@ -70,7 +77,7 @@ LiveSplit timing is done by the [T6ZM Autosplitter](https://github.com/HuthTV/T6
 - Pick your category and splits under `Settings`
 - Set `Compare Against` to `Game Time`
 
-![Activating the autosplitter in LiveSplit](images/livesplit.png)
+<img width="684" height="176" alt="image" src="https://github.com/user-attachments/assets/3ca718eb-fd7a-4f78-bede-13419b63e750" />
 
 Some features only work when the autosplitter is added to the layout, such as the velocity, FPS and round time displays. Press `Activate` at least once first, so the autosplitter is downloaded. Then right-click LiveSplit, open `Edit Layout`, press `+` and pick `Control` > `T6ZM Autosplitter`.
 
