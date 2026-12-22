@@ -251,7 +251,7 @@ color time #00ff88
 
 1) I put the patch in the right folder but it does not work
 
-- Make sure you downloaded `B2EE.gsc` [from releases](https://github.com/B2ORG/T6-B2EE-PATCH/releases/latest) (do not download the zip file called Source code, it contains raw code that is not going to work). Read [Installation](#installation) above.
+- Make sure you downloaded `B2EE.gsc` [from releases](https://github.com/B2ORG/T6-B2EE-PATCH/releases/latest) (do not download the zip file called Source code, it contains raw code that is not going to work). Read [Installation](#manual-installation) above.
 
 2) Is there anything i need to worry about regarding legitimacy of my game while using this patch?
 

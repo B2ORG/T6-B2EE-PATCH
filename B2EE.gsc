@@ -1,5 +1,5 @@
 /* Const macros */
-#define B2EE_VER "1.0-dev" //"1.0" only in the release commit
+#define B2EE_VER "1.0"
 #define CFG_FILE "B2EE/B2EE.cfg"
 #define SPEED_CFG_PREFIX "hud_speed_"
 #define COLOR_CFG_PREFIX "color_"
